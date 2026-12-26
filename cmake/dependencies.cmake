@@ -1,8 +1,22 @@
 # external packages via vcpkg
 find_package(glfw3 CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
-find_package(assimp CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+
+find_package(assimp CONFIG QUIET)
+if(NOT TARGET assimp::assimp)
+    find_package(PkgConfig QUIET)
+    if(PKG_CONFIG_FOUND)
+        pkg_check_modules(ASSIMP QUIET assimp)
+    endif()
+    if(ASSIMP_FOUND)
+        add_library(assimp::assimp INTERFACE IMPORTED)
+        target_include_directories(assimp::assimp INTERFACE ${ASSIMP_INCLUDE_DIRS})
+        target_link_libraries(assimp::assimp INTERFACE ${ASSIMP_LINK_LIBRARIES})
+    else()
+        message(FATAL_ERROR "assimp not found via CMake CONFIG or pkg-config")
+    endif()
+endif()
 
 # glad
 add_library(glad STATIC EXCLUDE_FROM_ALL

@@ -62,6 +62,30 @@ void Renderer::Init()
     }
 }
 
+void Renderer::Enqueue(const MeshSubmission& submission)
+{
+    const Mesh* mesh = rm_->meshPool.Get(submission.mesh);
+
+    const Material* material  = rm_->materialPool.Get(submission.material);
+
+    if (!mesh || !material) { return; }
+
+    RenderCommand cmd;
+    cmd.materialHandle = submission.material;
+    cmd.shaderHandle = material->GetShaderHandle();
+    cmd.vertexArrayID = mesh->VAO.GetRendererID();
+    cmd.instanceCount = 1;
+    cmd.rasterMode = submission.rasterMode;
+    cmd.indexCount = mesh->IBO.GetCount();
+    cmd.baseVertex = 0;
+    cmd.firstIndex = 0;
+    cmd.modelMatrix = submission.transform;
+
+    // sort keys are handled in execute
+
+    Submit(cmd, submission.passType);
+}
+
 void Renderer::Submit(const RenderCommand& cmd, const RenderPassType passType)
 {
     switch (passType)
@@ -78,7 +102,7 @@ void Renderer::Submit(const RenderCommand& cmd, const RenderPassType passType)
     }
 }
 
-void Renderer::Submit(const GameObject& obj, const RenderPassType passType, const glm::vec3& camPos, const RasterizationMode rasterMode)
+void Renderer::Submit(const GameObject& obj, const RenderPassType passType, const RasterizationMode rasterMode)
 {
     const Handle modelHandle = obj.GetModelHandle();
     Model* model = rm_->modelPool.Get(modelHandle);
@@ -111,10 +135,6 @@ void Renderer::Submit(const GameObject& obj, const RenderPassType passType, cons
         cmd.firstIndex = 0;
         cmd.modelMatrix = obj.modelMatrix;
 
-        glm::vec3 objectWorldPos = glm::vec3(obj.modelMatrix[3]);
-        const float distanceToCamera = glm::distance(objectWorldPos, camPos);
-        cmd.sortKey = GetSortKey(cmd, passType, distanceToCamera);
-
         Submit(cmd, passType);
 
         ++i;
@@ -134,6 +154,8 @@ void Renderer::Execute(const glm::mat4& view, const glm::vec3& viewPos, const gl
     GLCall(glBufferSubData(GL_UNIFORM_BUFFER, sizeof(glm::mat4) * 2, sizeof(glm::vec4), glm::value_ptr(viewPosPadded)));
     GLCall(glBindBuffer(GL_UNIFORM_BUFFER, 0));
 
+    CreateSortKeys();
+
     ExecutePass_Shadow(lights);
 
     SortQueue_Opaque();
@@ -143,10 +165,33 @@ void Renderer::Execute(const glm::mat4& view, const glm::vec3& viewPos, const gl
     ExecutePass_Transparent(lights);
 }
 
+void Renderer::CreateSortKeys()
+{
+    for (auto& cmd: commandQueue_Opaque_)
+    {
+        const float distanceToCamera = glm::distance(glm::vec3(cmd.modelMatrix[3]), renderContext_.viewPos);
+        cmd.sortKey = GetSortKey(cmd, RenderPassType::OPAQUE, distanceToCamera);
+    }
+
+    for (auto& cmd: commandQueue_Shadow_)
+    {
+        const float distanceToCamera = glm::distance(glm::vec3(cmd.modelMatrix[3]), renderContext_.viewPos);
+        cmd.sortKey = GetSortKey(cmd, RenderPassType::SHADOW, distanceToCamera);
+    }
+
+    for (auto& cmd: commandQueue_Transparent_)
+    {
+        const float distanceToCamera = glm::distance(glm::vec3(cmd.modelMatrix[3]), renderContext_.viewPos);
+        cmd.sortKey = GetSortKey(cmd, RenderPassType::TRANSPARENT, distanceToCamera);
+    }
+}
+
 void Renderer::ExecutePass_Shadow(const std::vector<LightObject>& lights)
 {
     if (commandQueue_Shadow_.empty())
         return;
+
+    commandQueue_Shadow_.clear();
 }
 
 void Renderer::ExecutePass_Opaque(const std::vector<LightObject>& lights)
@@ -377,7 +422,7 @@ void Renderer::SortQueue_Transparent()
 {
     std::sort(commandQueue_Transparent_.begin(), commandQueue_Transparent_.end(), [](const RenderCommand& a, const RenderCommand& b)
     {
-        return a.sortKey < b.sortKey;
+        return a.sortKey > b.sortKey;
     });
 }
 

@@ -4,7 +4,6 @@
 #include "renderer/Material.h"
 #include "scene/Mesh.h"
 #include "scene/Model.h"
-#include "renderer/Shader.h"
 #include "renderer/Texture.h"
 #include "imgui.h"
 #include "core/Application.h"
@@ -89,8 +88,8 @@ namespace Scene
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         auto& renderer = sm_->GetRenderer();
 
-        renderer.Submit(*object_, RenderPassType::OPAQUE, camera_->GetPosition(), RasterizationMode::SOLID);
-        renderer.Submit(lights_[0], RenderPassType::OPAQUE, camera_->GetPosition(), RasterizationMode::SOLID);
+        renderer.Submit(*object_, RenderPassType::OPAQUE, RasterizationMode::SOLID);
+        renderer.Submit(lights_[0], RenderPassType::OPAQUE, RasterizationMode::SOLID);
 
         renderer.Execute(camera_->GetViewMatrix(), camera_->GetPosition(), camera_->GetProjectionMatrix(), lights_);
     }

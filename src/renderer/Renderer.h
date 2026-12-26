@@ -4,7 +4,11 @@
 #include "core/AssetPool.h"
 #include "glm/fwd.hpp"
 #include "glm/mat4x4.hpp"
+#include "Submissions.h"
+#include "RenderCommand.h"
 
+
+// fwd declares
 namespace Core
 {
     class Application;
@@ -22,39 +26,7 @@ class IndexBuffer;
 class Shader;
 class GLFWwindow;
 class VertexArray;
-
-enum class RasterizationMode : uint8_t
-{
-    SOLID = 0,
-    WIREFRAME = 1,
-    POINT = 2
-};
-
-enum class RenderPassType : uint8_t
-{
-    SHADOW= 0,
-    OPAQUE = 1,
-    TRANSPARENT = 2
-};
-
-struct RenderCommand
-{
-    uint64_t sortKey = 0;
-
-    unsigned int vertexArrayID = 0;
-    Handle shaderHandle{0,0};
-    Handle materialHandle{0, 0};
-
-    glm::mat4 modelMatrix{1.0f};
-    float distanceFromCamera = 0.0f;
-
-    uint32_t indexCount = 0;
-    uint32_t firstIndex = 0;
-    int32_t baseVertex = 0;
-    uint32_t instanceCount = 1;
-
-    RasterizationMode rasterMode = RasterizationMode::SOLID;
-};
+// end fwd declares
 
 class Renderer
 {
@@ -64,8 +36,15 @@ public:
 
     void Init();
 
-    void Submit(const RenderCommand& cmd, RenderPassType passType);
-    void Submit(const GameObject& obj, RenderPassType passType, const glm::vec3& camPos, RasterizationMode rasterMode = RasterizationMode::SOLID);
+    template<typename T>
+    requires(std::derived_from<T, Submission>)
+    void Submit(const T& submission)
+    {
+        Enqueue(submission);
+    }
+
+    void Submit(const GameObject& obj, RenderPassType passType, RasterizationMode rasterMode);
+
     void Execute(const glm::mat4& view, const glm::vec3& viewPos, const glm::mat4& proj, const std::vector<LightObject>& lights);
 
     void Clear();
@@ -86,14 +65,20 @@ private:
 
     void SortQueue_Opaque();
     void SortQueue_Transparent();
-
     static uint64_t CalculateSortKey_Opaque(Handle shaderHandle, Handle materialHandle, float distanceToCamera, RasterizationMode mode = RasterizationMode::SOLID);
     static uint64_t CalculateSortKey_Transparent(Handle shaderHandle, Handle materialHandle, float distanceToCamera, RasterizationMode mode = RasterizationMode::SOLID);
-
     [[nodiscard]] static uint64_t GetSortKey(const RenderCommand& cmd, RenderPassType passType, float distanceToCamera);
     [[nodiscard]] static uint32_t GetQuantizedDepth_20Bit(float distanceToCamera);
+    void CreateSortKeys();
 
     void BindLights(const Shader& shader, const std::vector<LightObject>& lights) const;
+
+    void Submit(const RenderCommand& cmd, RenderPassType passType);
+    void Enqueue(const MeshSubmission& submission);
+    void Enqueue(const TextSubmission& submission);
+    void Enqueue(const SpriteSubmission& submission);
+    void Enqueue(const InstancedSubmission& submission);
+
 
 private:
     GLFWwindow* window_ = nullptr;

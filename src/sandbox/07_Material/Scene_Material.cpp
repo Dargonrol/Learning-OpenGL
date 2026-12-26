@@ -56,8 +56,8 @@ namespace Scene
 
         auto& renderer = sm_->GetRenderer();
 
-        renderer.Submit(*cube_, RenderPassType::OPAQUE, camera_->GetPosition(), RasterizationMode::SOLID);
-        renderer.Submit(*light_, RenderPassType::OPAQUE, camera_->GetPosition(), RasterizationMode::SOLID);
+        renderer.Submit(*cube_, RenderPassType::OPAQUE, RasterizationMode::SOLID);
+        renderer.Submit(*light_, RenderPassType::OPAQUE, RasterizationMode::SOLID);
         renderer.Execute(camera_->GetViewMatrix(), camera_->GetPosition(), camera_->GetProjectionMatrix(), {*light_});
     }
 
