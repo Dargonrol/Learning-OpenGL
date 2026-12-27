@@ -2,12 +2,12 @@
 
 #include "core/Application.h"
 #include "core/SceneManager.h"
-#include "../../renderer/resources/IndexBuffer.h"
-#include "../../renderer/shader/Shader.h"
-#include "../../renderer/shader/ShaderLoader.h"
-#include "../../renderer/resources/VertexArray.h"
-#include "../../renderer/resources/VertexBuffer.h"
-#include "../../renderer/resources/VertexBufferLayout.h"
+#include "renderer/resources/IndexBuffer.h"
+#include "renderer/shader/Shader.h"
+#include "renderer/shader/ShaderLoader.h"
+#include "renderer/resources/VertexArray.h"
+#include "renderer/resources/VertexBuffer.h"
+#include "renderer/resources/VertexBufferLayout.h"
 #include "sandbox/Scene_Menu.h"
 #include "scene/Camera.h"
 

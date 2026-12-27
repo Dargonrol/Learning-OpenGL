@@ -2,7 +2,7 @@
 #include <array>
 #include <vector>
 #include "core/OpenGL.h"
-#include "../Renderer.h"
+#include "renderer/Renderer.h"
 #include "core/Util.h"
 
 class VertexBuffer

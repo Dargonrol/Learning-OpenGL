@@ -1,5 +1,4 @@
 #include "VertexBuffer.h"
-#include "../Renderer.h"
 #include "core/Util.h"
 #include "core/OpenGL.h"
 

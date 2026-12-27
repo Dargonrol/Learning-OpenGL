@@ -1,7 +1,5 @@
 #include "Scene_DiffuseMaps.h"
 
-#include <iostream>
-
 #include "renderer/material/Material.h"
 #include "core/ResourceManager.h"
 #include "imgui.h"

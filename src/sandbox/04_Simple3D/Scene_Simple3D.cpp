@@ -6,17 +6,17 @@
 
 #include "sandbox/Scene_Menu.h"
 #include "core/Util.h"
-#include "../../renderer/shader/Shader.h"
-#include "../../renderer/resources/VertexBufferLayout.h"
-#include "../../renderer/resources/IndexBuffer.h"
-#include "../../renderer/resources/Texture.h"
-#include "../../renderer/resources/VertexArray.h"
-#include "../../renderer/resources/VertexBuffer.h"
+#include "renderer/shader/Shader.h"
+#include "renderer/resources/VertexBufferLayout.h"
+#include "renderer/resources/IndexBuffer.h"
+#include "renderer/resources/Texture.h"
+#include "renderer/resources/VertexArray.h"
+#include "renderer/resources/VertexBuffer.h"
 #include "core/SceneManager.h"
 #include "renderer/Renderer.h"
 #include "scene/Camera.h"
 #include "glm/gtc/type_ptr.hpp"
-#include "../../renderer/shader/ShaderLoader.h"
+#include "renderer/shader/ShaderLoader.h"
 
 namespace Scene
 {

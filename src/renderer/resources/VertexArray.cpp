@@ -1,7 +1,6 @@
 #include "VertexArray.h"
 #include "VertexBuffer.h"
 #include "VertexBufferLayout.h"
-#include "../Renderer.h"
 #include "core/OpenGL.h"
 
 static GLenum ShaderDataTypeToOpenGL(const ShaderDataType type)
@@ -13,6 +12,8 @@ static GLenum ShaderDataTypeToOpenGL(const ShaderDataType type)
         case ShaderDataType::uByte: return GL_UNSIGNED_BYTE;
     }
     ASSERT(false);
+
+    return 0;
 }
 
 VertexArray::VertexArray()
