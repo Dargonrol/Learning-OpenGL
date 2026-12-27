@@ -90,10 +90,10 @@ namespace Scene
 
         RasterizerStateOverride rasterStateOverride;
         rasterStateOverride.polygonMode = PolygonMode::SOLID;
-        renderer.Submit(*object_, RenderPassType::OPAQUE, {.rasterizerOverride = rasterStateOverride});
-        renderer.Submit(lights_[0], RenderPassType::OPAQUE);
+        renderer.Submit(*object_, PipelineType::OPAQUE, {.rasterizerOverride = rasterStateOverride});
+        renderer.Submit(lights_[0], PipelineType::OPAQUE);
 
-        renderer.Execute(camera_->GetViewMatrix(), camera_->GetPosition(), camera_->GetProjectionMatrix(), lights_);
+        renderer.Execute({camera_->GetViewMatrix(), camera_->GetProjectionMatrix(), camera_->GetPosition()}, lights_);
     }
 
     void Scene_ModelLoading::ImGuiRender()

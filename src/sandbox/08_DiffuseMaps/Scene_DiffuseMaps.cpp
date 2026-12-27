@@ -66,9 +66,9 @@ namespace Scene
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         auto& renderer = sm_->GetRenderer();
-        renderer.Submit(*cube_, RenderPassType::OPAQUE);
-        renderer.Submit(*light_, RenderPassType::OPAQUE);
-        renderer.Execute(camera_->GetViewMatrix(), camera_->GetPosition(), camera_->GetProjectionMatrix(), {*light_});
+        renderer.Submit(*cube_, PipelineType::OPAQUE);
+        renderer.Submit(*light_, PipelineType::OPAQUE);
+        renderer.Execute({camera_->GetViewMatrix(), camera_->GetProjectionMatrix(), camera_->GetPosition()}, {*light_});
     }
 
     void Scene_DiffuseMaps::ImGuiRender()

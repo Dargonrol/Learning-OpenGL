@@ -147,6 +147,7 @@ namespace Scene
     void Scene_Lighting::Render()
     {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glDisable(GL_CULL_FACE);
 
         // Test Object
         Shader* shaderObj = rm_->shaderPool.Get(h_cubeShader);

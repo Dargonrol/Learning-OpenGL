@@ -30,12 +30,16 @@ inline void GLClearError()
 
 inline bool GLLogCall(const char* function, const char* file, int line)
 {
+    bool success = true;
+
     while (GLenum error = glGetError())
     {
-        Log::Warn("[OpenGL Error] ({:#04X}) in {} at {}:{}", error, function, file, line);
-        return false;
+        Log::Warn("[OpenGL Error] ({:#04X}) in {} at {}:{}",
+                  error, function, file, line);
+        success = false;
     }
-    return true;
+
+    return success;
 }
     #define ASSERT(x) if (!(x)) DEBUG_BREAK();
     #define GLCall(x) {GLClearError(); x; ASSERT(GLLogCall(#x, __FILE__, __LINE__))}

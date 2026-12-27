@@ -15,11 +15,11 @@ pending
 
 ## roadmap
 1. **Milestone 1 | Renderer foundation**
-   - [ ] Clean up current renderer architecture. 
+   - [x] Clean up current renderer architecture. 
    - [x] Introduce PipelineState.
-   - [ ] Introduce RenderContext.
+   - [x] Introduce RenderContext.
    - [x] Centralize GPU state changes.
-   - [ ] Improve resource lifetime management.
+   - [x] Introduce abstracted render Pipelines 
    - [ ] Implement debug labels and OpenGL error checking.\
    **Goal**: A more robust version of your existing forward renderer.
 2. **Milestone 2 | Advanced OpenGL resources**

@@ -56,9 +56,14 @@ namespace Scene
 
         auto& renderer = sm_->GetRenderer();
 
-        renderer.Submit(*cube_, RenderPassType::OPAQUE);
-        renderer.Submit(*light_, RenderPassType::OPAQUE);
-        renderer.Execute(camera_->GetViewMatrix(), camera_->GetPosition(), camera_->GetProjectionMatrix(), {*light_});
+        renderer.Submit(*cube_, PipelineType::OPAQUE);
+        renderer.Submit(*light_, PipelineType::OPAQUE);
+        renderer.Execute({
+            .viewMatrix = camera_->GetViewMatrix(),
+            .projectionMatrix = camera_->GetProjectionMatrix(),
+            .viewPos = camera_->GetPosition()},
+    {*light_}
+            );
     }
 
     void Scene_Material::ImGuiRender()

@@ -13,6 +13,7 @@
 #include "shader/ShaderLoader.h"
 #include "core/Application.h"
 #include "glm/gtc/type_ptr.hpp"
+#include "pipeline/RenderPipeline.h"
 #include "scene/Mesh.h"
 #include "scene/Model.h"
 #include "scene/GameObject.h"
@@ -56,15 +57,24 @@ void Renderer::Init()
             material.SetValue("u_DiffuseColor", glm::vec3{0.0f, 0.0f, 0.0f});
             material.SetValue("u_SpecularColor", glm::vec3{0.0f, 0.0f, 0.0f});
             material.SetValue("u_Shininess", 0.0f);
-            debugMaterialHandle = rm_->materialPool.Register("debug", material);
+            debugMaterialHandle_ = rm_->materialPool.Register("debug", material);
             std::cout << "Registering debug Material and Shader \n";
         }
     }
 
-    stateCache.Invalidate();
+    stateCache_.Invalidate();
 }
 
-void Renderer::Enqueue(const MeshSubmission& submission)
+void Renderer::Shutdown()
+{
+    if (UBO_Camera_ != 0) {
+        GLCall(glBindBufferBase(GL_UNIFORM_BUFFER, 0, 0));
+        GLCall(glDeleteBuffers(1, &UBO_Camera_));
+        UBO_Camera_ = 0;
+    }
+}
+
+void Renderer::Enqueue(const MeshSubmission& submission, const PipelineStateOverride& stateOverride)
 {
     const Mesh* mesh = rm_->meshPool.Get(submission.mesh);
 
@@ -77,34 +87,32 @@ void Renderer::Enqueue(const MeshSubmission& submission)
     cmd.shaderHandle = material->GetShaderHandle();
     cmd.vertexArrayID = mesh->VAO.GetRendererID();
     cmd.instanceCount = 1;
-    cmd.rasterMode = submission.rasterMode;
     cmd.indexCount = mesh->IBO.GetCount();
     cmd.baseVertex = 0;
     cmd.firstIndex = 0;
     cmd.modelMatrix = submission.transform;
+
+    cmd.override = stateOverride;
 
     // sort keys are handled in execute
 
     Submit(cmd, submission.passType);
 }
 
-void Renderer::Submit(const RenderCommand& cmd, const RenderPassType passType)
+void Renderer::Submit(const RenderCommand& cmd, const PipelineType passType)
 {
     switch (passType)
     {
-    case RenderPassType::SHADOW:
-        commandQueue_Shadow_.push_back(cmd);
+    case PipelineType::OPAQUE:
+        opaquePipeline_.Submit(cmd);
         break;
-    case RenderPassType::OPAQUE:
-        commandQueue_Opaque_.push_back(cmd);
-        break;
-    case RenderPassType::TRANSPARENT:
-        commandQueue_Transparent_.push_back(cmd);
+    case PipelineType::TRANSPARENT:
+        transparentPipeline_.Submit(cmd);
         break;
     }
 }
 
-void Renderer::Submit(const GameObject& obj, const RenderPassType passType, const PipelineStateOverride& stateOverride)
+void Renderer::Submit(const GameObject& obj, const PipelineType passType, const PipelineStateOverride& stateOverride)
 {
     const Handle modelHandle = obj.GetModelHandle();
     Model* model = rm_->modelPool.Get(modelHandle);
@@ -113,237 +121,141 @@ void Renderer::Submit(const GameObject& obj, const RenderPassType passType, cons
     int i = 0;
     for (auto& [meshHandle, materialHandle]: model->GetSubMeshes())
     {
-        const Mesh* mesh = rm_->meshPool.Get(meshHandle);
-
         Handle overrideHandle = obj.GetMaterialHandleOverride(i);
-        Handle newMaterialHandle{0, 0};
+        Handle newMaterialHandle;
         if (overrideHandle)
             newMaterialHandle = overrideHandle;
         else
             newMaterialHandle = materialHandle;
 
-        const Material* material  = rm_->materialPool.Get(newMaterialHandle);
+        MeshSubmission submission;
 
-        if (!mesh || !material) { ++i; continue; }
+        submission.material = newMaterialHandle;
+        submission.mesh = meshHandle;
+        submission.passType = passType;
+        submission.transform = obj.modelMatrix;
 
-        RenderCommand cmd;
-        cmd.materialHandle = newMaterialHandle;
-        cmd.shaderHandle = material->GetShaderHandle();
-        cmd.vertexArrayID = mesh->VAO.GetRendererID();
-        cmd.instanceCount = 1;
-        if (stateOverride.rasterizerOverride && stateOverride.rasterizerOverride->polygonMode)
-            cmd.rasterMode = *stateOverride.rasterizerOverride->polygonMode;
-        else
-            cmd.rasterMode = PolygonMode::SOLID;
-        cmd.indexCount = mesh->IBO.GetCount();
-        cmd.baseVertex = 0;
-        cmd.firstIndex = 0;
-        cmd.modelMatrix = obj.modelMatrix;
-        cmd.override = stateOverride;
-
-        Submit(cmd, passType);
+        Submit(submission, stateOverride);
 
         ++i;
     }
 }
 
-void Renderer::Execute(const glm::mat4& view, const glm::vec3& viewPos, const glm::mat4& proj, const std::vector<LightObject>& lights)
+void Renderer::Execute(const RenderContext& renderContext, const std::vector<LightObject>& lights)
 {
-    renderContext_.viewMatrix = view;
-    renderContext_.viewPos = viewPos;
-    renderContext_.projectionMatrix = proj;
+    renderContext_ = renderContext;
 
     GLCall(glBindBuffer(GL_UNIFORM_BUFFER, UBO_Camera_));
-    GLCall(glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(glm::mat4), glm::value_ptr(view)));
-    GLCall(glBufferSubData(GL_UNIFORM_BUFFER, sizeof(glm::mat4), sizeof(glm::mat4), glm::value_ptr(proj)));
-    glm::vec4 viewPosPadded{viewPos, 1.0f};
+    GLCall(glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(glm::mat4), glm::value_ptr(renderContext_.viewMatrix)));
+    GLCall(glBufferSubData(GL_UNIFORM_BUFFER, sizeof(glm::mat4), sizeof(glm::mat4), glm::value_ptr(renderContext_.projectionMatrix)));
+    glm::vec4 viewPosPadded{renderContext_.viewPos, 1.0f};
     GLCall(glBufferSubData(GL_UNIFORM_BUFFER, sizeof(glm::mat4) * 2, sizeof(glm::vec4), glm::value_ptr(viewPosPadded)));
     GLCall(glBindBuffer(GL_UNIFORM_BUFFER, 0));
 
     CreateSortKeys();
 
-    ExecutePass_Shadow(lights);
+    ExecutePipeline(opaquePipeline_, lights);
+    ExecutePipeline(transparentPipeline_, lights);
+}
 
-    SortQueue_Opaque();
-    ExecutePass_Opaque(lights);
+void Renderer::ExecutePipeline(RenderPipeline& pipeline, const std::vector<LightObject>& lights)
+{
+    pipeline.SortQueue();
 
-    SortQueue_Transparent();
-    ExecutePass_Transparent(lights);
+    const auto& commands = pipeline.GetCommands();
+
+    if (commands.empty())
+        return;
+
+    Handle activeShaderHandle{0, 0};
+    Handle activeMaterialHandle{0, 0};
+    unsigned int activeVertexArrayID = 0;
+
+    Shader* shader = nullptr;
+    Material* material = nullptr;
+    for (const auto& cmd: commands)
+    {
+        // setup states
+        stateCache_.Apply(ResolvePipelineState(pipeline.GetDefaultState(), cmd.override));
+
+        // bind Material
+        if (activeMaterialHandle != cmd.materialHandle)
+        {
+            activeMaterialHandle = cmd.materialHandle;
+            material = nullptr;
+
+            if (activeMaterialHandle)
+            {
+                material = rm_->materialPool.Get(activeMaterialHandle);
+
+                if (material)
+                    material->Bind(*rm_);
+            }
+        }
+
+        // bind shader and set uniforms
+        if (activeShaderHandle != cmd.shaderHandle)
+        {
+            activeShaderHandle = cmd.shaderHandle;
+            shader = nullptr;
+            if (activeShaderHandle)
+                shader = rm_->shaderPool.Get(activeShaderHandle);
+
+            if (shader)
+            {
+                shader->Bind();
+
+                if (material && material->GetLightingEnabled())
+                    BindLights(*shader, lights);
+                else
+                {
+                    if (!lights.empty())
+                    {
+                        shader->SetUniformVec3("uLightColor", lights[0].lightData.diffuse);
+                    }
+                }
+            }
+        }
+
+        // model matrix
+        if (shader)
+            shader->SetUniformMat4f("uModel", cmd.modelMatrix);
+
+        // bind VAO
+        if (activeVertexArrayID != cmd.vertexArrayID)
+        {
+            activeVertexArrayID = cmd.vertexArrayID;
+            VertexArray::BindVertexArray(activeVertexArrayID);
+        }
+
+        // DRAW CALL
+        const void* indexOffset = reinterpret_cast<void*>(cmd.firstIndex * sizeof(unsigned int));
+        GLCall(glDrawElementsInstancedBaseVertex(
+            GL_TRIANGLES,
+            cmd.indexCount,
+            GL_UNSIGNED_INT,
+            indexOffset,
+            cmd.instanceCount,
+            cmd.baseVertex
+            ));
+    }
+
+    pipeline.Clear();
 }
 
 void Renderer::CreateSortKeys()
 {
-    for (auto& cmd: commandQueue_Opaque_)
+    for (auto& cmd: opaquePipeline_.GetCommands())
     {
         const float distanceToCamera = glm::distance(glm::vec3(cmd.modelMatrix[3]), renderContext_.viewPos);
-        cmd.sortKey = GetSortKey(cmd, RenderPassType::OPAQUE, distanceToCamera);
+        cmd.sortKey = GetSortKey(cmd, PipelineType::OPAQUE, distanceToCamera);
     }
 
-    for (auto& cmd: commandQueue_Shadow_)
+    for (auto& cmd: transparentPipeline_.GetCommands())
     {
         const float distanceToCamera = glm::distance(glm::vec3(cmd.modelMatrix[3]), renderContext_.viewPos);
-        cmd.sortKey = GetSortKey(cmd, RenderPassType::SHADOW, distanceToCamera);
+        cmd.sortKey = GetSortKey(cmd, PipelineType::TRANSPARENT, distanceToCamera);
     }
-
-    for (auto& cmd: commandQueue_Transparent_)
-    {
-        const float distanceToCamera = glm::distance(glm::vec3(cmd.modelMatrix[3]), renderContext_.viewPos);
-        cmd.sortKey = GetSortKey(cmd, RenderPassType::TRANSPARENT, distanceToCamera);
-    }
-}
-
-void Renderer::ExecutePass_Shadow(const std::vector<LightObject>& lights)
-{
-    if (commandQueue_Shadow_.empty())
-        return;
-
-    commandQueue_Shadow_.clear();
-}
-
-void Renderer::ExecutePass_Opaque(const std::vector<LightObject>& lights)
-{
-    if (commandQueue_Opaque_.empty())
-        return;
-
-    Handle activeShaderHandle{0, 0};
-    Handle activeMaterialHandle{0, 0};
-    unsigned int activeVertexArrayID = 0;
-
-    Shader* shader = nullptr;
-    Material* material = nullptr;
-    for (const auto& cmd: commandQueue_Opaque_)
-    {
-        // apply state
-        stateCache.Apply(ResolvePipelineState(opaqueDefaultState, cmd.override));
-
-        // bind Material
-        if (activeMaterialHandle != cmd.materialHandle && cmd.materialHandle)
-        {
-            activeMaterialHandle = cmd.materialHandle;
-            material = rm_->materialPool.Get(activeMaterialHandle);
-            if (material)
-                material->Bind(*rm_);
-        }
-
-        // bind shader and set uniforms
-        if (activeShaderHandle != cmd.shaderHandle)
-        {
-            activeShaderHandle = cmd.shaderHandle;
-            shader = rm_->shaderPool.Get(activeShaderHandle);
-
-            if (shader)
-            {
-                shader->Bind();
-
-                if (material && material->GetLightingEnabled())
-                    BindLights(*shader, lights);
-                else
-                {
-                    if (!lights.empty())
-                    {
-                        shader->SetUniformVec3("uLightColor", lights[0].lightData.diffuse);
-                    }
-                }
-            }
-        }
-
-        // model matrix
-        if (shader)
-            shader->SetUniformMat4f("uModel", cmd.modelMatrix);
-
-        // bind VAO
-        if (activeVertexArrayID != cmd.vertexArrayID)
-        {
-            activeVertexArrayID = cmd.vertexArrayID;
-            VertexArray::BindVertexArray(activeVertexArrayID);
-        }
-
-        // DRAW CALL
-        const void* indexOffset = reinterpret_cast<void*>(cmd.firstIndex * sizeof(unsigned int));
-        GLCall(glDrawElementsInstancedBaseVertex(
-            GL_TRIANGLES,
-            cmd.indexCount,
-            GL_UNSIGNED_INT,
-            indexOffset,
-            cmd.instanceCount,
-            cmd.baseVertex
-            ));
-    }
-
-    commandQueue_Opaque_.clear();
-}
-
-void Renderer::ExecutePass_Transparent(const std::vector<LightObject>& lights)
-{
-    if (commandQueue_Transparent_.empty())
-        return;
-
-    Handle activeShaderHandle{0, 0};
-    Handle activeMaterialHandle{0, 0};
-    unsigned int activeVertexArrayID = 0;
-
-    Shader* shader = nullptr;
-    Material* material = nullptr;
-    for (const auto& cmd: commandQueue_Transparent_)
-    {
-        // apply state
-        stateCache.Apply(ResolvePipelineState(transparentState, cmd.override));
-
-        // bind Material
-        if (activeMaterialHandle != cmd.materialHandle && cmd.materialHandle)
-        {
-            activeMaterialHandle = cmd.materialHandle;
-            material = rm_->materialPool.Get(activeMaterialHandle);
-            if (material)
-                material->Bind(*rm_);
-        }
-
-        // bind shader and set uniforms
-        if (activeShaderHandle != cmd.shaderHandle)
-        {
-            activeShaderHandle = cmd.shaderHandle;
-            shader = rm_->shaderPool.Get(activeShaderHandle);
-
-            if (shader)
-            {
-                shader->Bind();
-
-                if (material && material->GetLightingEnabled())
-                    BindLights(*shader, lights);
-                else
-                {
-                    if (!lights.empty())
-                    {
-                        shader->SetUniformVec3("uLightColor", lights[0].lightData.diffuse);
-                    }
-                }
-            }
-        }
-
-        // model matrix
-        if (shader)
-            shader->SetUniformMat4f("uModel", cmd.modelMatrix);
-
-        // bind VAO
-        if (activeVertexArrayID != cmd.vertexArrayID)
-        {
-            activeVertexArrayID = cmd.vertexArrayID;
-            VertexArray::BindVertexArray(activeVertexArrayID);
-        }
-
-        // DRAW CALL
-        const void* indexOffset = reinterpret_cast<void*>(cmd.firstIndex * sizeof(unsigned int));
-        GLCall(glDrawElementsInstancedBaseVertex(
-            GL_TRIANGLES,
-            cmd.indexCount,
-            GL_UNSIGNED_INT,
-            indexOffset,
-            cmd.instanceCount,
-            cmd.baseVertex
-            ));
-    }
-
-    commandQueue_Transparent_.clear();
 }
 
 void Renderer::BindLights(const Shader& shader, const std::vector<LightObject>& lights) const
@@ -368,32 +280,14 @@ void Renderer::BindLights(const Shader& shader, const std::vector<LightObject>& 
     shader.SetUniform1i("uPointLightCount", static_cast<int>(lights.size()));
 }
 
-void Renderer::SortQueue_Opaque()
-{
-    std::sort(commandQueue_Opaque_.begin(), commandQueue_Opaque_.end(), [](const RenderCommand& a, const RenderCommand& b)
-    {
-        return a.sortKey < b.sortKey;
-    });
-}
-
-void Renderer::SortQueue_Transparent()
-{
-    std::sort(commandQueue_Transparent_.begin(), commandQueue_Transparent_.end(), [](const RenderCommand& a, const RenderCommand& b)
-    {
-        return a.sortKey > b.sortKey;
-    });
-}
-
-uint64_t Renderer::GetSortKey(const RenderCommand& cmd, const RenderPassType passType, const float distanceToCamera)
+uint64_t Renderer::GetSortKey(const RenderCommand& cmd, const PipelineType passType, const float distanceToCamera)
 {
     switch (passType)
     {
-    case RenderPassType::SHADOW:
-        return 0;
-    case RenderPassType::OPAQUE:
-        return CalculateSortKey_Opaque(cmd.shaderHandle, cmd.materialHandle, distanceToCamera, cmd.rasterMode);
-    case RenderPassType::TRANSPARENT:
-        return CalculateSortKey_Transparent(cmd.shaderHandle, cmd.materialHandle, distanceToCamera, cmd.rasterMode);
+    case PipelineType::OPAQUE:
+        return CalculateSortKey_Opaque(cmd.shaderHandle, cmd.materialHandle, distanceToCamera, PolygonMode::SOLID);
+    case PipelineType::TRANSPARENT:
+        return CalculateSortKey_Transparent(cmd.shaderHandle, cmd.materialHandle, distanceToCamera, PolygonMode::SOLID);
     }
     return 0;
 }
@@ -437,9 +331,8 @@ uint32_t Renderer::GetQuantizedDepth_20Bit(const float distanceToCamera)
 
 void Renderer::Clear()
 {
-    commandQueue_Opaque_.clear();
-    commandQueue_Shadow_.clear();
-    commandQueue_Transparent_.clear();
+    opaquePipeline_.Clear();
+    transparentPipeline_.Clear();
     GLCall(glClearColor(0.1f, 0.1f, 0.1f, 1.0f));
     GLCall(glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
 }

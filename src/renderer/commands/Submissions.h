@@ -1,7 +1,7 @@
 #pragma once
 #include <glm/fwd.hpp>
 
-#include "RenderTypes.h"
+#include "renderer/pipeline/RenderPipeline.h"
 
 // fwd delcares
 struct Handle;
@@ -15,8 +15,7 @@ struct MeshSubmission : public Submission
     Handle material{0, 0};
 
     glm::mat4 transform{1.0f};
-    RenderPassType passType = RenderPassType::OPAQUE;
-    PolygonMode rasterMode = PolygonMode::SOLID;
+    PipelineType passType = PipelineType::OPAQUE;
 };
 
 struct TextSubmission : public Submission
@@ -57,7 +56,7 @@ struct InstancedSubmission : public Submission
 
     std::vector<glm::mat4> transform;
 
-    RenderPassType passType = RenderPassType::OPAQUE;
+    PipelineType passType = PipelineType::OPAQUE;
     PolygonMode rasterMode = PolygonMode::SOLID;
 };
 

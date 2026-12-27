@@ -22,5 +22,4 @@ struct RenderCommand
     uint32_t instanceCount = 1;
 
     PipelineStateOverride override{};
-    PolygonMode rasterMode = PolygonMode::SOLID;
 };
