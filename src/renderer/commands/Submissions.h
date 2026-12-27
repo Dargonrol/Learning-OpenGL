@@ -1,9 +1,7 @@
 #pragma once
 #include <glm/fwd.hpp>
 
-#include "Renderer.h"
 #include "RenderTypes.h"
-#include "Submissions.h"
 
 // fwd delcares
 struct Handle;
@@ -18,7 +16,7 @@ struct MeshSubmission : public Submission
 
     glm::mat4 transform{1.0f};
     RenderPassType passType = RenderPassType::OPAQUE;
-    RasterizationMode rasterMode = RasterizationMode::SOLID;
+    PolygonMode rasterMode = PolygonMode::SOLID;
 };
 
 struct TextSubmission : public Submission
@@ -60,7 +58,7 @@ struct InstancedSubmission : public Submission
     std::vector<glm::mat4> transform;
 
     RenderPassType passType = RenderPassType::OPAQUE;
-    RasterizationMode rasterMode = RasterizationMode::SOLID;
+    PolygonMode rasterMode = PolygonMode::SOLID;
 };
 
 

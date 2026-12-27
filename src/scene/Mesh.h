@@ -2,10 +2,10 @@
 #include <cstdint>
 #include <vector>
 
-#include "renderer/Vertex.h"
-#include "renderer/VertexBuffer.h"
-#include "renderer/VertexArray.h"
-#include "renderer/IndexBuffer.h"
+#include "../renderer/resources/Vertex.h"
+#include "../renderer/resources/VertexBuffer.h"
+#include "../renderer/resources/VertexArray.h"
+#include "../renderer/resources/IndexBuffer.h"
 
 
 struct Mesh

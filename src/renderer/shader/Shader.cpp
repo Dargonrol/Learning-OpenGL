@@ -3,7 +3,7 @@
 #include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include "Renderer.h"
+#include "../Renderer.h"
 #include "core/Util.h"
 #include "core/OpenGL.h"
 

@@ -74,6 +74,7 @@ namespace Scene
                 if (m_CurrentScene)
                 {
                     Log::Info("Entering Scene: {}", it->get()->name);
+                    m_renderer.InvalidateCache();
                     m_CurrentScene->OnEnter();
                 }
                 return;

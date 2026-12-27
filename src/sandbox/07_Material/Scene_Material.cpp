@@ -1,6 +1,6 @@
 #include "Scene_Material.h"
 
-#include "renderer/Material.h"
+#include "renderer/material/Material.h"
 #include "core/ResourceManager.h"
 #include "imgui.h"
 #include "core/Application.h"
@@ -56,8 +56,8 @@ namespace Scene
 
         auto& renderer = sm_->GetRenderer();
 
-        renderer.Submit(*cube_, RenderPassType::OPAQUE, RasterizationMode::SOLID);
-        renderer.Submit(*light_, RenderPassType::OPAQUE, RasterizationMode::SOLID);
+        renderer.Submit(*cube_, RenderPassType::OPAQUE);
+        renderer.Submit(*light_, RenderPassType::OPAQUE);
         renderer.Execute(camera_->GetViewMatrix(), camera_->GetPosition(), camera_->GetProjectionMatrix(), {*light_});
     }
 

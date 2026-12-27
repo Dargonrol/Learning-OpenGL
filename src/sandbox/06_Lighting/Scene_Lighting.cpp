@@ -5,8 +5,8 @@
 #include "core/Application.h"
 #include "core/ResourceManager.h"
 #include "core/SceneManager.h"
-#include "renderer/ShaderLoader.h"
-#include "renderer/VertexBuffer.h"
+#include "../../renderer/shader/ShaderLoader.h"
+#include "../../renderer/resources/VertexBuffer.h"
 #include "scene/Camera.h"
 #include "scene/LightObject.h"
 

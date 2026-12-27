@@ -1,10 +1,10 @@
 #include "Scene_ModelLoading.h"
 
-#include "renderer/IndexBuffer.h"
-#include "renderer/Material.h"
+#include "renderer/resources/IndexBuffer.h"
+#include "renderer/material/Material.h"
 #include "scene/Mesh.h"
 #include "scene/Model.h"
-#include "renderer/Texture.h"
+#include "renderer/resources/Texture.h"
 #include "imgui.h"
 #include "core/Application.h"
 #include "core/SceneManager.h"
@@ -88,8 +88,10 @@ namespace Scene
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         auto& renderer = sm_->GetRenderer();
 
-        renderer.Submit(*object_, RenderPassType::OPAQUE, RasterizationMode::SOLID);
-        renderer.Submit(lights_[0], RenderPassType::OPAQUE, RasterizationMode::SOLID);
+        RasterizerStateOverride rasterStateOverride;
+        rasterStateOverride.polygonMode = PolygonMode::SOLID;
+        renderer.Submit(*object_, RenderPassType::OPAQUE, {.rasterizerOverride = rasterStateOverride});
+        renderer.Submit(lights_[0], RenderPassType::OPAQUE);
 
         renderer.Execute(camera_->GetViewMatrix(), camera_->GetPosition(), camera_->GetProjectionMatrix(), lights_);
     }

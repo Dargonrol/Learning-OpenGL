@@ -5,7 +5,7 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 
-#include "ShaderLoader.h"
+#include "renderer/shader/ShaderLoader.h"
 #include "core/ResourceManager.h"
 #include "core/Util.h"
 

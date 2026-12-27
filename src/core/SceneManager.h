@@ -6,6 +6,7 @@
 
 #include "scene/Scene.h"
 #include "Log.h"
+#include "renderer/Renderer.h"
 
 class Renderer;
 class GLFWwindow;
@@ -91,6 +92,7 @@ namespace Scene
                         m_CurrentScene->OnLeave();
                     m_CurrentScene = scene.get();
                     Log::Info("Entering Scene: {}", scene->name);
+                    m_renderer.InvalidateCache();
                     m_CurrentScene->OnEnter();
                     return;
                 }

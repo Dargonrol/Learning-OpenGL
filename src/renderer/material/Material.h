@@ -2,7 +2,7 @@
 #include "core/AssetPool.h"
 #include <filesystem>
 
-#include "Shader.h"
+#include "renderer/shader/Shader.h"
 
 // fwd declares
 class Shader;

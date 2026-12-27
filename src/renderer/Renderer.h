@@ -1,11 +1,12 @@
 #pragma once
 
-#include "VertexArray.h"
+#include "backends/OpenGL/GLStateCache.h"
+#include "resources/VertexArray.h"
 #include "core/AssetPool.h"
 #include "glm/fwd.hpp"
 #include "glm/mat4x4.hpp"
-#include "Submissions.h"
-#include "RenderCommand.h"
+#include "commands/Submissions.h"
+#include "commands/RenderCommand.h"
 
 
 // fwd declares
@@ -43,7 +44,7 @@ public:
         Enqueue(submission);
     }
 
-    void Submit(const GameObject& obj, RenderPassType passType, RasterizationMode rasterMode);
+    void Submit(const GameObject& obj, RenderPassType passType, const PipelineStateOverride& stateOverride = {});
 
     void Execute(const glm::mat4& view, const glm::vec3& viewPos, const glm::mat4& proj, const std::vector<LightObject>& lights);
 
@@ -53,6 +54,8 @@ public:
 
     void ImGui_BeginFrame() const;
     void ImGui_EndFrame() const;
+
+    void InvalidateCache() { stateCache.Invalidate(); }
 
 
 public:
@@ -65,8 +68,8 @@ private:
 
     void SortQueue_Opaque();
     void SortQueue_Transparent();
-    static uint64_t CalculateSortKey_Opaque(Handle shaderHandle, Handle materialHandle, float distanceToCamera, RasterizationMode mode = RasterizationMode::SOLID);
-    static uint64_t CalculateSortKey_Transparent(Handle shaderHandle, Handle materialHandle, float distanceToCamera, RasterizationMode mode = RasterizationMode::SOLID);
+    static uint64_t CalculateSortKey_Opaque(Handle shaderHandle, Handle materialHandle, float distanceToCamera, PolygonMode mode = PolygonMode::SOLID);
+    static uint64_t CalculateSortKey_Transparent(Handle shaderHandle, Handle materialHandle, float distanceToCamera, PolygonMode mode = PolygonMode::SOLID);
     [[nodiscard]] static uint64_t GetSortKey(const RenderCommand& cmd, RenderPassType passType, float distanceToCamera);
     [[nodiscard]] static uint32_t GetQuantizedDepth_20Bit(float distanceToCamera);
     void CreateSortKeys();
@@ -100,5 +103,17 @@ private:
         glm::vec3 viewPos;
     } renderContext_{};
 
-    RasterizationMode currentRasterMode_ = RasterizationMode::SOLID;
+    GLStateCache stateCache{};
+
+    PipelineState opaqueDefaultState = {
+        .rasterizer = {.cullingEnabled = true, .cullMode = CullMode::BACK, .frontFace = FrontFace::COUNTER_CLOCKWISE, .polygonMode = PolygonMode::SOLID, .pointSize = 1.0f},
+        .depthStencil = {.depthTestEnabled = true, .depthWriteEnabled = true, .depthFunction = DepthFunction::LESS, .stencilTestEnabled = false},
+        .blend = {.blendingEnabled = false}
+    };
+
+    PipelineState transparentState = {
+        .rasterizer = {.cullingEnabled = true, .cullMode = CullMode::BACK, .frontFace = FrontFace::COUNTER_CLOCKWISE, .polygonMode = PolygonMode::SOLID, .pointSize = 1.0f},
+        .depthStencil = {.depthTestEnabled = true, .depthWriteEnabled = false, .depthFunction = DepthFunction::LESS, .stencilTestEnabled = false},
+        .blend = {.blendingEnabled = true, .sourceRGB = BlendFactor::SRC_ALPHA, .destinationRGB = BlendFactor::ONE_MINUS_SRC_ALPHA, .sourceAlpha = BlendFactor::ONE, .destinationAlpha = BlendFactor::ONE_MINUS_SRC_ALPHA, .equationRGB = BlendEquation::ADD, .equationAlpha = BlendEquation::ADD}
+    };
 };

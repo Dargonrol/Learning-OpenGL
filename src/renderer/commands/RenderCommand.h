@@ -2,7 +2,6 @@
 
 #include <glm/fwd.hpp>
 
-#include "RenderTypes.h"
 #include "core/AssetPool.h"
 
 
@@ -22,5 +21,6 @@ struct RenderCommand
     int32_t baseVertex = 0;
     uint32_t instanceCount = 1;
 
-    RasterizationMode rasterMode = RasterizationMode::SOLID;
+    PipelineStateOverride override{};
+    PolygonMode rasterMode = PolygonMode::SOLID;
 };

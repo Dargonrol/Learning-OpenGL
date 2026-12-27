@@ -1,9 +1,9 @@
 #pragma once
 #include "AssetPool.h"
 
-#include "renderer/Material.h"
-#include "renderer/Shader.h"
-#include "renderer/Texture.h"
+#include "renderer/material/Material.h"
+#include "renderer/shader/Shader.h"
+#include "renderer/resources/Texture.h"
 #include "scene/Mesh.h"
 #include "scene/Model.h"
 

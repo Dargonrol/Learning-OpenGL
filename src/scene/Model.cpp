@@ -4,12 +4,12 @@
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 
-#include "renderer/Material.h"
+#include "renderer/material/Material.h"
 #include "Mesh.h"
-#include "renderer/Texture.h"
-#include "renderer/Vertex.h"
+#include "renderer/resources/Texture.h"
+#include "renderer/resources/Vertex.h"
 #include "core/ResourceManager.h"
-#include "renderer/ShaderLoader.h"
+#include "renderer/shader/ShaderLoader.h"
 
 struct Vertex;
 

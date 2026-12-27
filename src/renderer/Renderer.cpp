@@ -7,10 +7,10 @@
 #include <imgui_impl_opengl3.h>
 #include <stb_image.h>
 
-#include "Shader.h"
-#include "VertexArray.h"
-#include "IndexBuffer.h"
-#include "ShaderLoader.h"
+#include "shader/Shader.h"
+#include "resources/VertexArray.h"
+#include "resources/IndexBuffer.h"
+#include "shader/ShaderLoader.h"
 #include "core/Application.h"
 #include "glm/gtc/type_ptr.hpp"
 #include "scene/Mesh.h"
@@ -60,6 +60,8 @@ void Renderer::Init()
             std::cout << "Registering debug Material and Shader \n";
         }
     }
+
+    stateCache.Invalidate();
 }
 
 void Renderer::Enqueue(const MeshSubmission& submission)
@@ -102,7 +104,7 @@ void Renderer::Submit(const RenderCommand& cmd, const RenderPassType passType)
     }
 }
 
-void Renderer::Submit(const GameObject& obj, const RenderPassType passType, const RasterizationMode rasterMode)
+void Renderer::Submit(const GameObject& obj, const RenderPassType passType, const PipelineStateOverride& stateOverride)
 {
     const Handle modelHandle = obj.GetModelHandle();
     Model* model = rm_->modelPool.Get(modelHandle);
@@ -129,11 +131,15 @@ void Renderer::Submit(const GameObject& obj, const RenderPassType passType, cons
         cmd.shaderHandle = material->GetShaderHandle();
         cmd.vertexArrayID = mesh->VAO.GetRendererID();
         cmd.instanceCount = 1;
-        cmd.rasterMode = rasterMode;
+        if (stateOverride.rasterizerOverride && stateOverride.rasterizerOverride->polygonMode)
+            cmd.rasterMode = *stateOverride.rasterizerOverride->polygonMode;
+        else
+            cmd.rasterMode = PolygonMode::SOLID;
         cmd.indexCount = mesh->IBO.GetCount();
         cmd.baseVertex = 0;
         cmd.firstIndex = 0;
         cmd.modelMatrix = obj.modelMatrix;
+        cmd.override = stateOverride;
 
         Submit(cmd, passType);
 
@@ -199,39 +205,16 @@ void Renderer::ExecutePass_Opaque(const std::vector<LightObject>& lights)
     if (commandQueue_Opaque_.empty())
         return;
 
-    GLCall(glEnable(GL_DEPTH_TEST));
-    GLCall(glDepthMask(GL_TRUE));
-    GLCall(glDisable(GL_BLEND));
-
     Handle activeShaderHandle{0, 0};
     Handle activeMaterialHandle{0, 0};
     unsigned int activeVertexArrayID = 0;
-    RasterizationMode activeRasterMode = static_cast<RasterizationMode>(0xFF);
 
     Shader* shader = nullptr;
     Material* material = nullptr;
     for (const auto& cmd: commandQueue_Opaque_)
     {
-        // set raster mode
-        if (activeRasterMode != cmd.rasterMode)
-        {
-            activeRasterMode = cmd.rasterMode;
-            switch (activeRasterMode)
-            {
-            case RasterizationMode::SOLID:
-                GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_FILL));
-                GLCall(glPointSize(1.0f));
-                break;
-            case RasterizationMode::WIREFRAME:
-                GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_LINE));
-                GLCall(glPointSize(1.0f));
-                break;
-            case RasterizationMode::POINT:
-                GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_POINT));
-                GLCall(glPointSize(4.0f));
-                break;
-            }
-        }
+        // apply state
+        stateCache.Apply(ResolvePipelineState(opaqueDefaultState, cmd.override));
 
         // bind Material
         if (activeMaterialHandle != cmd.materialHandle && cmd.materialHandle)
@@ -295,40 +278,16 @@ void Renderer::ExecutePass_Transparent(const std::vector<LightObject>& lights)
     if (commandQueue_Transparent_.empty())
         return;
 
-    GLCall(glEnable(GL_DEPTH_TEST));
-    GLCall(glDepthMask(GL_FALSE));
-    GLCall(glEnable(GL_BLEND));
-    GLCall(glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
-
     Handle activeShaderHandle{0, 0};
     Handle activeMaterialHandle{0, 0};
     unsigned int activeVertexArrayID = 0;
-    RasterizationMode activeRasterMode = static_cast<RasterizationMode>(0xFF);
 
     Shader* shader = nullptr;
     Material* material = nullptr;
     for (const auto& cmd: commandQueue_Transparent_)
     {
-        // set raster mode
-        if (activeRasterMode != cmd.rasterMode)
-        {
-            activeRasterMode = cmd.rasterMode;
-            switch (activeRasterMode)
-            {
-            case RasterizationMode::SOLID:
-                GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_FILL));
-                GLCall(glPointSize(1.0f));
-                break;
-            case RasterizationMode::WIREFRAME:
-                GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_LINE));
-                GLCall(glPointSize(1.0f));
-                break;
-            case RasterizationMode::POINT:
-                GLCall(glPolygonMode(GL_FRONT_AND_BACK, GL_POINT));
-                GLCall(glPointSize(4.0f));
-                break;
-            }
-        }
+        // apply state
+        stateCache.Apply(ResolvePipelineState(transparentState, cmd.override));
 
         // bind Material
         if (activeMaterialHandle != cmd.materialHandle && cmd.materialHandle)
@@ -385,7 +344,6 @@ void Renderer::ExecutePass_Transparent(const std::vector<LightObject>& lights)
     }
 
     commandQueue_Transparent_.clear();
-    glDepthMask(GL_TRUE);
 }
 
 void Renderer::BindLights(const Shader& shader, const std::vector<LightObject>& lights) const
@@ -440,7 +398,7 @@ uint64_t Renderer::GetSortKey(const RenderCommand& cmd, const RenderPassType pas
     return 0;
 }
 
-uint64_t Renderer::CalculateSortKey_Opaque(const Handle shaderHandle, const Handle materialHandle, const float distanceToCamera, RasterizationMode mode)
+uint64_t Renderer::CalculateSortKey_Opaque(const Handle shaderHandle, const Handle materialHandle, const float distanceToCamera, PolygonMode mode)
 {
     const uint64_t wireMode = static_cast<uint64_t>(mode);
     const uint64_t shaderID = static_cast<uint64_t>(shaderHandle.id);
@@ -454,7 +412,7 @@ uint64_t Renderer::CalculateSortKey_Opaque(const Handle shaderHandle, const Hand
     return (wireMode << 62) | (shaderID << 40) | (materialID << 20) | (depth << 0);
 }
 
-uint64_t Renderer::CalculateSortKey_Transparent(const Handle shaderHandle, const Handle materialHandle, const float distanceToCamera, RasterizationMode mode)
+uint64_t Renderer::CalculateSortKey_Transparent(const Handle shaderHandle, const Handle materialHandle, const float distanceToCamera, PolygonMode mode)
 {
     const uint64_t wireMode = static_cast<uint64_t>(mode);
     const uint64_t depth = static_cast<uint64_t>(GetQuantizedDepth_20Bit(distanceToCamera));

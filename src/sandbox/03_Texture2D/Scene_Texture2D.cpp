@@ -10,13 +10,13 @@
 #include "core/SceneManager.h"
 #include "core/Util.h"
 #include "renderer/Renderer.h"
-#include "renderer/VertexArray.h"
-#include "renderer/VertexBufferLayout.h"
-#include "renderer/VertexBuffer.h"
-#include "renderer/IndexBuffer.h"
-#include "renderer/Shader.h"
-#include "renderer/ShaderLoader.h"
-#include "renderer/Texture.h"
+#include "../../renderer/resources/VertexArray.h"
+#include "../../renderer/resources/VertexBufferLayout.h"
+#include "../../renderer/resources/VertexBuffer.h"
+#include "../../renderer/resources/IndexBuffer.h"
+#include "../../renderer/shader/Shader.h"
+#include "../../renderer/shader/ShaderLoader.h"
+#include "../../renderer/resources/Texture.h"
 
 
 namespace Scene
